@@ -57,7 +57,7 @@ fn a_bool(a: &[Value], i: usize) -> bool {
 fn dispatch(module: &str, method: &str, a: &[Value]) -> Res<Value> {
     match (module, method) {
         ("cleaner", "scan") => cleaner::scan(),
-        ("cleaner", "apply") => cleaner::apply(a_strs(a, 0)),
+        ("cleaner", "apply") => cleaner::apply(a_strs(a, 0), a.get(1)),
         ("cleaner", "details") => cleaner::details(&a_str(a, 0)),
         ("cleaner", "quick") => Ok(json!({ "freed": cleaner::quick_clean() })),
 
@@ -122,6 +122,7 @@ fn dispatch(module: &str, method: &str, a: &[Value]) -> Res<Value> {
 
         ("uninstaller", "scan") => uninstaller::scan(),
         ("uninstaller", "apply") => uninstaller::apply(a_strs(a, 0)),
+        ("uninstaller", "installed") => uninstaller::installed(&a_str(a, 0)),
         ("uninstaller", "leftovers") => uninstaller::leftovers(a_str(a, 0)),
         ("uninstaller", "removeLeftovers") => uninstaller::remove_leftovers(a_strs(a, 0)),
 

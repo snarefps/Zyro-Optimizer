@@ -6,7 +6,8 @@ use crate::util::format_bytes;
 use regex::Regex;
 use serde_json::json;
 use std::mem::{size_of, zeroed};
-use std::path::PathBuf;
+use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
 use std::ptr::{null, null_mut};
 use std::sync::Mutex;
 use windows_sys::Win32::UI::Shell::{SHEmptyRecycleBinW, SHQueryRecycleBinW, SHQUERYRBINFO};
@@ -28,6 +29,7 @@ pub struct CleanTarget {
     pub files: Vec<PathBuf>,
     pub profiles: Option<Profiles>,
     pub recycle_bin: bool,
+    pub skip: Vec<PathBuf>,
 }
 
 #[derive(Clone, Default)]
@@ -55,7 +57,7 @@ impl Env {
 }
 
 fn t(id: &'static str, label: &'static str, detail: &'static str, group: &'static str, risk: Risk) -> CleanTarget {
-    CleanTarget { id, label, detail, group, risk, needs_admin: false, dirs: vec![], files: vec![], profiles: None, recycle_bin: false }
+    CleanTarget { id, label, detail, group, risk, needs_admin: false, dirs: vec![], files: vec![], profiles: None, recycle_bin: false, skip: vec![] }
 }
 
 pub fn resolve_targets(env: &Env) -> Vec<CleanTarget> {
@@ -77,8 +79,11 @@ pub fn resolve_targets(env: &Env) -> Vec<CleanTarget> {
         }),
         ..t(id, label, "Cache, code cache and GPU cache. Logins and bookmarks are kept", "Browsers", Risk::Safe)
     };
+    let temp = PathBuf::from(&env.temp);
+    let adobe_temp: Vec<PathBuf> = if env.temp.is_empty() { vec![] } else { ["Adobe", "cep_cache", "NGL", "CreativeCloud"].iter().map(|d| temp.join(d)).collect() };
+    let adobe_common = roaming.join("Adobe").join("Common");
     vec![
-        CleanTarget { dirs: vec![PathBuf::from(&env.temp)], ..t("user-temp", "User temporary files", "Leftover files from apps and installers", "Windows", Risk::Safe) },
+        CleanTarget { dirs: vec![temp.clone()], skip: adobe_temp.clone(), ..t("user-temp", "User temporary files", "Leftover files from apps and installers", "Windows", Risk::Safe) },
         CleanTarget { needs_admin: true, dirs: vec![win.join("Temp")], ..t("win-temp", "Windows temporary files", "System-wide temp folder", "Windows", Risk::Safe) },
         CleanTarget { needs_admin: true, dirs: vec![win.join("Prefetch")], ..t("prefetch", "Prefetch cache", "Windows rebuilds this automatically", "Windows", Risk::Low) },
         CleanTarget { needs_admin: true, dirs: vec![win.join("SoftwareDistribution").join("Download")], ..t("wu-cache", "Windows Update download cache", "Already-installed update packages", "Windows", Risk::Low) },
@@ -115,6 +120,18 @@ pub fn resolve_targets(env: &Env) -> Vec<CleanTarget> {
         CleanTarget { dirs: vec![local.join("npm-cache")], ..t("npm-cache", "npm cache", "Downloaded packages, fetched again when needed", "Developer", Risk::Safe) },
         CleanTarget { dirs: vec![local.join("pip").join("Cache")], ..t("pip-cache", "pip cache", "Downloaded Python packages, fetched again when needed", "Developer", Risk::Safe) },
         CleanTarget { dirs: vec![local.join("NuGet").join("v3-cache")], ..t("nuget-cache", "NuGet cache", "Downloaded .NET packages, fetched again when needed", "Developer", Risk::Safe) },
+        CleanTarget {
+            dirs: adobe_temp,
+            ..t("adobe-temp", "Adobe temporary files", "Installer, licensing and extension temp files from Creative Cloud apps", "Adobe", Risk::Safe)
+        },
+        CleanTarget {
+            dirs: ["Media Cache Files", "Media Cache", "Peak Files"].iter().map(|d| adobe_common.join(d)).collect(),
+            ..t("adobe-media-cache", "Adobe media cache", "Premiere Pro and After Effects rebuild these when a project opens", "Adobe", Risk::Low)
+        },
+        CleanTarget {
+            dirs: vec![local.join("Adobe").join("CameraRaw").join("Cache"), local.join("Adobe").join("OOBE").join("Logs")],
+            ..t("adobe-app-cache", "Adobe app cache and logs", "Camera Raw cache and Creative Cloud setup logs", "Adobe", Risk::Safe)
+        },
         CleanTarget { recycle_bin: true, ..t("recycle-bin", "Recycle Bin", "Files you already deleted", "System", Risk::Low) },
         chromium("chrome", "Google Chrome cache", local.join("Google").join("Chrome").join("User Data")),
         chromium("edge", "Microsoft Edge cache", local.join("Microsoft").join("Edge").join("User Data")),
@@ -146,6 +163,42 @@ fn expand_dirs(t: &CleanTarget) -> Vec<PathBuf> {
     dirs.into_iter().filter(|d| !d.as_os_str().is_empty() && d.exists()).collect()
 }
 
+#[derive(Default)]
+pub struct Filter {
+    skip: HashSet<String>,
+    only: Option<HashSet<String>>,
+}
+
+fn key(p: &str) -> String {
+    p.trim_end_matches(['\\', '/']).to_lowercase()
+}
+
+impl Filter {
+    fn for_target(t: &CleanTarget, pick: Option<&serde_json::Value>) -> Filter {
+        let list = |k: &str| pick.and_then(|p| p.get(k)).and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|x| x.as_str()).map(key).collect::<HashSet<_>>());
+        let mut skip: HashSet<String> = t.skip.iter().map(|p| key(&p.to_string_lossy())).collect();
+        skip.extend(list("skip").unwrap_or_default());
+        Filter { skip, only: list("only") }
+    }
+
+    fn is_empty(&self) -> bool {
+        self.skip.is_empty() && self.only.is_none()
+    }
+
+    fn keeps(&self, path: &str) -> bool {
+        let k = key(path);
+        self.skip.contains(&k) || self.only.as_ref().is_some_and(|o| !o.contains(&k))
+    }
+}
+
+fn filtered_size(dir: &Path, f: &Filter) -> u64 {
+    if f.is_empty() {
+        return dir_size(dir);
+    }
+    let Ok(rd) = std::fs::read_dir(dir) else { return 0 };
+    rd.filter_map(|e| e.ok()).map(|e| e.path()).filter(|p| !f.keeps(&p.to_string_lossy())).map(|p| dir_size(&p)).sum()
+}
+
 fn recycle_size() -> u64 {
     unsafe {
         let mut info: SHQUERYRBINFO = zeroed();
@@ -162,7 +215,8 @@ fn target_size(t: &CleanTarget) -> u64 {
     if t.recycle_bin {
         return recycle_size();
     }
-    let dirs: u64 = expand_dirs(t).iter().map(|d| dir_size(d)).sum();
+    let f = Filter::for_target(t, None);
+    let dirs: u64 = expand_dirs(t).iter().map(|d| filtered_size(d, &f)).sum();
     let files: u64 = t.files.iter().filter_map(|f| std::fs::metadata(f).ok()).map(|m| m.len()).sum();
     dirs + files
 }
@@ -194,6 +248,10 @@ pub fn scan_items() -> Vec<ScanItem> {
 }
 
 pub fn apply_ids(ids: &[String], source: &str) -> Vec<ItemResult> {
+    apply_picked(ids, &HashMap::new(), source)
+}
+
+pub fn apply_picked(ids: &[String], picks: &HashMap<String, serde_json::Value>, source: &str) -> Vec<ItemResult> {
     let admin = is_admin();
     let all = targets();
     let mut results = vec![];
@@ -216,13 +274,15 @@ pub fn apply_ids(ids: &[String], source: &str) -> Vec<ItemResult> {
             let before = recycle_size();
             if recycle_empty() { freed = before } else { failed += 1 }
         } else {
+            let filter = Filter::for_target(t, picks.get(id.as_str()));
+            let guard = |p: &str| is_protected_path(p) || filter.keeps(p);
             for d in expand_dirs(t) {
-                let r = empty_dir(&d, &is_protected_path);
+                let r = empty_dir(&d, &guard);
                 freed += r.freed;
                 failed += r.failed;
             }
             for f in &t.files {
-                if is_protected_path(&f.to_string_lossy()) {
+                if guard(&f.to_string_lossy()) {
                     continue;
                 }
                 if let Ok(m) = std::fs::metadata(f) {
@@ -255,12 +315,16 @@ pub fn details(id: &str) -> Res<serde_json::Value> {
     if t.recycle_bin {
         return Ok(json!({ "items": [], "total": 0, "note": "Windows does not list what is in the Recycle Bin here" }));
     }
+    let own = Filter::for_target(t, None);
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(6);
     let mut rows: Vec<(String, String, u64, bool)> = vec![];
     for d in expand_dirs(t) {
         let Ok(rd) = std::fs::read_dir(&d) else { continue };
         for e in rd.filter_map(|e| e.ok()) {
             let path = e.path();
+            if own.keeps(&path.to_string_lossy()) {
+                continue;
+            }
             let is_dir = std::fs::symlink_metadata(&path).map(|m| m.is_dir() && !m.file_type().is_symlink()).unwrap_or(false);
             let size = crate::fsx::dir_size_until(&path, Some(deadline));
             rows.push((e.file_name().to_string_lossy().into_owned(), path.to_string_lossy().into_owned(), size, is_dir));
@@ -287,8 +351,9 @@ pub fn scan() -> Res<serde_json::Value> {
     crate::model::to_value(scan_items())
 }
 
-pub fn apply(ids: Vec<String>) -> Res<serde_json::Value> {
-    crate::model::to_value(apply_ids(&ids, "Junk Cleaner"))
+pub fn apply(ids: Vec<String>, picks: Option<&serde_json::Value>) -> Res<serde_json::Value> {
+    let picks: HashMap<String, serde_json::Value> = picks.and_then(|v| v.as_object()).map(|m| m.iter().map(|(k, v)| (k.clone(), v.clone())).collect()).unwrap_or_default();
+    crate::model::to_value(apply_picked(&ids, &picks, "Junk Cleaner"))
 }
 
 #[cfg(test)]
@@ -310,7 +375,7 @@ mod tests {
     fn ids_are_unique_and_core_targets_exist() {
         let ts = resolve_targets(&env());
         let mut ids: Vec<_> = ts.iter().map(|t| t.id).collect();
-        for id in ["user-temp", "win-temp", "prefetch", "wu-cache", "thumbnails", "recycle-bin", "chrome", "edge", "firefox", "brave"] {
+        for id in ["user-temp", "adobe-temp", "adobe-media-cache", "win-temp", "prefetch", "wu-cache", "thumbnails", "recycle-bin", "chrome", "edge", "firefox", "brave"] {
             assert!(ids.contains(&id), "{id}");
         }
         let n = ids.len();
@@ -326,6 +391,30 @@ mod tests {
         assert_eq!(ut.dirs[0], PathBuf::from(r"C:\Users\bob\AppData\Local\Temp"));
         let wt = ts.iter().find(|t| t.id == "win-temp").unwrap();
         assert_eq!(wt.dirs[0], PathBuf::from(r"C:\Windows").join("Temp"));
+    }
+
+    #[test]
+    fn user_temp_leaves_adobe_to_its_own_target() {
+        let ts = resolve_targets(&env());
+        let ut = ts.iter().find(|t| t.id == "user-temp").unwrap();
+        let f = Filter::for_target(ut, None);
+        assert!(f.keeps(r"C:\Users\bob\AppData\Local\Temp\Adobe"));
+        assert!(f.keeps(r"C:\Users\bob\AppData\Local\Temp\cep_cache\"));
+        assert!(!f.keeps(r"C:\Users\bob\AppData\Local\Temp\other.tmp"));
+    }
+
+    #[test]
+    fn picks_skip_or_limit_entries() {
+        let ts = resolve_targets(&env());
+        let ut = ts.iter().find(|t| t.id == "user-temp").unwrap();
+        let skip = json!({ "skip": [r"C:\Users\bob\AppData\Local\Temp\Keep"] });
+        let f = Filter::for_target(ut, Some(&skip));
+        assert!(f.keeps(r"c:\users\bob\appdata\local\temp\keep"));
+        assert!(!f.keeps(r"C:\Users\bob\AppData\Local\Temp\gone.tmp"));
+        let only = json!({ "only": [r"C:\Users\bob\AppData\Local\Temp\gone.tmp"] });
+        let f = Filter::for_target(ut, Some(&only));
+        assert!(!f.keeps(r"C:\Users\bob\AppData\Local\Temp\gone.tmp"));
+        assert!(f.keeps(r"C:\Users\bob\AppData\Local\Temp\other.tmp"));
     }
 
     #[test]

@@ -196,6 +196,8 @@ input[type='checkbox']::after {
   transition: transform var(--dur-fast) var(--ease-in);
 }
 input[type='checkbox']:checked::after { transform: translateY(-1px) rotate(-45deg) scale(1); }
+input[type='checkbox']:indeterminate { background: rgb(var(--accent)); border-color: rgb(var(--accent)); }
+input[type='checkbox']:indeterminate::after { width: 8px; height: 0; border-left: 0; border-bottom: 1.6px solid rgb(var(--onaccent)); transform: none; }
 input[type='checkbox']:disabled { opacity: 0.4; cursor: not-allowed; }
 
 input[type='time'], input[type='text'], select, .combo {

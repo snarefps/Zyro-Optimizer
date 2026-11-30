@@ -102,6 +102,11 @@ fn is_leftover_candidate(folder: &str, app: &str) -> bool {
     f == a || a.starts_with(&f) || f.starts_with(&a)
 }
 
+pub fn installed(app_name: &str) -> Res<Value> {
+    let n = norm(app_name);
+    Ok(json!(scan_items()?.iter().any(|i| norm(&i.label) == n)))
+}
+
 pub fn leftovers(app_name: String) -> Res<Value> {
     if scan_items()?.iter().any(|i| norm(&i.label) == norm(&app_name)) {
         return to_value(Vec::<ScanItem>::new());
@@ -115,6 +120,9 @@ pub fn leftovers(app_name: String) -> Res<Value> {
                 continue;
             }
             let full = e.path();
+            if !full.is_dir() {
+                continue;
+            }
             let label = full.to_string_lossy().to_string();
             items.push(ScanItem::new(label.clone(), label, Risk::Medium).detail("Possible leftover folder").size(dir_size(&full)));
         }
@@ -134,6 +142,10 @@ pub fn remove_leftovers(paths: Vec<String>) -> Res<Value> {
         let offered = OFFERED.lock().unwrap_or_else(|e| e.into_inner()).as_ref().is_some_and(|o| o.contains(&p.to_lowercase()));
         if !offered || !roots.contains(&parent) || RESERVED.contains(&name.as_str()) {
             out.push(ItemResult::skipped(&p, "Not a removable leftover location"));
+            continue;
+        }
+        if !path.exists() {
+            out.push(ItemResult::ok(&p));
             continue;
         }
         match std::fs::remove_dir_all(&path) {

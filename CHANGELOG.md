@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.4.1 - 2026-11-30
+
+- Junk Cleaner: tick or untick single files and folders inside an expanded item, and only those are cleaned
+- Junk Cleaner remembers what you ticked and unticked, including single files, for the next scan
+- Adobe gets its own group in the Junk Cleaner: temporary files, media cache, Camera Raw cache and setup logs
+- Uninstaller waits for the program's uninstaller to finish, then only asks about leftover folders if it finds any
+
 ## 1.4.0 - 2026-11-30
 
 - Windows Defender page: turn real-time protection off for 15 minutes, 1 hour, 4 hours or until you turn it on, with an automatic return and a one-click turn on. Needs administrator rights and Tamper Protection off, and changes nothing else

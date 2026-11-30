@@ -1,6 +1,6 @@
 [package]
 name = "zyro-optimizer"
-version = "1.4.0"
+version = "1.4.1"
 description = "A small Windows PC optimizer"
 authors = ["ZeroNullex Team"]
 license = "Apache-2.0"

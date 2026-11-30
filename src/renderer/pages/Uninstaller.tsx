@@ -17,7 +17,6 @@ export function Uninstaller() {
   const [leftoverFor, setLeftoverFor] = useState<ScanItem | null>(null)
   const [leftovers, setLeftovers] = useState<ScanItem[] | null>(null)
   const [picked, setPicked] = useState<Set<string>>(new Set())
-  const [busy, setBusy] = useState(false)
   const [view, setView] = useState<View>('list')
   const box = useRef<HTMLDivElement>(null)
   const [w, setW] = useState(900)
@@ -41,28 +40,26 @@ export function Uninstaller() {
     const t = target!
     setTarget(null)
     try {
-      await runTask({ title: `Uninstalling ${t.label}`, icon: 'package', page: 'uninstaller', message: 'Starting the uninstaller...' }, async (h) => {
-        const [r] = await zy.uninstaller.apply([t.id])
-        if (r.status !== 'ok') throw new Error(r.reason ?? 'Failed')
-        h.done('Uninstaller opened. Follow its window to finish')
-      })
-      setLeftoverFor(t)
-    } catch (e: any) { toast('err', `${t.label}: ${String(e.message ?? e)}`) }
-  }
-
-  async function findLeftovers() {
-    const t = leftoverFor!
-    setBusy(true)
-    try {
-      const items = await runTask<ScanItem[]>(
-        { title: `Looking for leftovers of ${t.label}`, icon: 'folder-tree', page: 'uninstaller', message: 'Checking Program Files and AppData...' },
-        async () => zy.uninstaller.leftovers(t.label),
-        (r) => (r.length ? `Found ${r.length} possible leftover folder(s)` : 'No leftovers found')
+      const items = await runTask<ScanItem[] | null>(
+        { title: `Uninstalling ${t.label}`, icon: 'package', page: 'uninstaller', message: 'Starting the uninstaller...', cancellable: true },
+        async (h) => {
+          const [r] = await zy.uninstaller.apply([t.id])
+          if (r.status !== 'ok') throw new Error(r.reason ?? 'Failed')
+          h.update({ message: 'Waiting for the uninstaller to finish. Follow its window', progress: 30 })
+          const until = Date.now() + 30 * 60_000
+          while (!h.cancelled() && Date.now() < until && (await zy.uninstaller.installed(t.label))) await new Promise((ok) => setTimeout(ok, 4000))
+          if (h.cancelled() || Date.now() >= until) return null
+          h.update({ message: 'Checking Program Files and AppData for leftovers...', progress: 80 })
+          await new Promise((ok) => setTimeout(ok, 3000))
+          return zy.uninstaller.leftovers(t.label)
+        },
+        (r) => r === null ? `${t.label} is still installed` : r.length ? `${t.label} removed. Found ${r.length} leftover folder(s)` : `${t.label} removed with nothing left behind`
       )
-      setLeftovers(items)
-      setPicked(new Set())
-    } catch (e: any) { toast('err', String(e.message ?? e)) }
-    setBusy(false)
+      reload()
+      if (items && items.length > 0) {
+        setLeftoverFor(t); setLeftovers(items); setPicked(new Set())
+      }
+    } catch (e: any) { toast('err', `${t.label}: ${String(e.message ?? e)}`) }
   }
 
   async function removeLeftovers() {
@@ -117,25 +114,20 @@ export function Uninstaller() {
       )}
 
       <Modal open={!!target} title={`Uninstall ${target?.label ?? ''}?`} onClose={() => setTarget(null)} actions={<><Button variant="ghost" onClick={() => setTarget(null)}>Cancel</Button><Button variant="danger" onClick={uninstall}>Uninstall</Button></>}>
-        This starts the program's own uninstaller. Follow its window to finish. When it is done, come back to scan for leftover files
+        This starts the program's own uninstaller. Follow its window to finish. Zyro then checks for leftover folders and only asks you if it finds any
       </Modal>
 
-      <Modal open={!!leftoverFor && !leftovers} title="Scan for leftovers?" onClose={() => setLeftoverFor(null)} actions={<><Button variant="ghost" onClick={() => setLeftoverFor(null)}>Not now</Button><Button onClick={findLeftovers} busy={busy}>Scan for leftovers</Button></>}>
-        Once {leftoverFor?.label} has finished uninstalling, Zyro can look for folders it left in Program Files and AppData. Only continue after the uninstaller has completed
-      </Modal>
-
-      <Modal wide open={!!leftovers} title={`Leftovers of ${leftoverFor?.label ?? ''}`} onClose={() => setLeftovers(null)} actions={<><Button variant="ghost" onClick={() => setLeftovers(null)}>Close</Button><Button variant="danger" disabled={picked.size === 0} onClick={removeLeftovers}>Delete selected</Button></>}>
-        {leftovers && leftovers.length === 0 ? 'No leftovers found. Either the program is still installed or it cleaned up after itself' : (
-          <div className="space-y-1">
-            {(leftovers ?? []).map((l) => (
-              <label key={l.id} className="flex items-center gap-3 rounded px-2 py-1.5 hover:bg-hover/[0.05]">
-                <input type="checkbox" checked={picked.has(l.id)} onChange={() => setPicked((p) => { const n = new Set(p); n.has(l.id) ? n.delete(l.id) : n.add(l.id); return n })} />
-                <span className="flex-1 truncate">{l.label}</span>
-                <span className="tabular-nums">{formatBytes(l.sizeBytes)}</span>
-              </label>
-            ))}
-          </div>
-        )}
+      <Modal wide open={!!leftovers} title={`Leftovers of ${leftoverFor?.label ?? ''}`} onClose={() => { setLeftovers(null); setLeftoverFor(null) }} actions={<><Button variant="ghost" onClick={() => { setLeftovers(null); setLeftoverFor(null) }}>Keep them</Button><Button variant="danger" disabled={picked.size === 0} onClick={removeLeftovers}>Delete selected</Button></>}>
+        <p className="mb-3 text-mute">{leftoverFor?.label} left these folders behind</p>
+        <div className="space-y-1">
+          {(leftovers ?? []).map((l) => (
+            <label key={l.id} className="flex items-center gap-3 rounded px-2 py-1.5 hover:bg-hover/[0.05]">
+              <input type="checkbox" checked={picked.has(l.id)} onChange={() => setPicked((p) => { const n = new Set(p); n.has(l.id) ? n.delete(l.id) : n.add(l.id); return n })} />
+              <span className="flex-1 truncate">{l.label}</span>
+              <span className="tabular-nums">{formatBytes(l.sizeBytes)}</span>
+            </label>
+          ))}
+        </div>
       </Modal>
     </>
   )

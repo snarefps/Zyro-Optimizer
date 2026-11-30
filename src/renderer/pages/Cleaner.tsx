@@ -9,8 +9,10 @@ export function Cleaner() {
       <PageHeader title="Junk Cleaner" subtitle="Finds temporary files, caches, logs and crash dumps. Nothing is deleted until you press Clean. Personal folders are never touched" />
       <ScanList
         load={() => zy.cleaner.scan()}
-        apply={(ids) => zy.cleaner.apply(ids)}
+        apply={(ids, picks) => zy.cleaner.apply(ids, picks ?? {})}
         details={(id) => zy.cleaner.details(id)}
+        pickFiles
+        remember="cleaner"
         applyLabel="Clean selected"
         task={{ title: 'Junk cleaning', icon: 'broom', verb: 'Cleaning', page: 'cleaner' }}
         groupBy={(i) => String(i.meta?.group ?? '')}
