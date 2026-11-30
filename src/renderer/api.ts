@@ -33,6 +33,7 @@ export const zy = {
   tidy: mod('tidy'),
   shred: mod('shred'),
   privacy: mod('privacy'),
+  defender: mod('defender'),
   errors: mod('errors'),
   jobs: mod('jobs')
 }

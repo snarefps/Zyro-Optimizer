@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { zy } from '../api'
 import { Sparkline } from '../components/charts'
-import { Badge, Button, Card, Loading, PageHeader, Pivot, ScanBar, SectionTitle, Setting, Toggle, useLoad, useToast } from '../components/ui'
+import { Badge, Button, Card, Loading, Modal, PageHeader, Pivot, ScanBar, SectionTitle, Setting, Toggle, useLoad, useToast } from '../components/ui'
 import { runTask } from '../lib/tasks'
 
 interface Target { id: string; name: string; group: string; host: string }
@@ -19,10 +19,13 @@ function Latency({ ms }: { ms: number | null | undefined }) {
 function LatencyTab() {
   const toast = useToast()
   const { data: targets, loading, error } = useLoad<Target[]>(() => zy.net.targets())
+  const admin = useLoad<boolean>(() => zy.system.isAdmin())
   const [last, setLast] = useState<Record<string, number | null>>({})
   const [history, setHistory] = useState<Record<string, number[]>>({})
   const [testing, setTesting] = useState(false)
   const [live, setLive] = useState(false)
+  const [confirmReset, setConfirmReset] = useState(false)
+  const [resetting, setResetting] = useState(false)
   const busy = useRef(false)
 
   const groups = useMemo(() => {
@@ -69,6 +72,24 @@ function LatencyTab() {
     } catch (e: any) { toast('err', String(e.message ?? e)) }
   }
 
+  async function resetNetwork() {
+    setConfirmReset(false)
+    setResetting(true)
+    try {
+      await runTask<{ ok: boolean; code?: string; reason?: string; steps?: { step: string; ok: boolean }[]; restartNeeded?: boolean }>(
+        { title: 'Resetting the network', icon: 'wifi', page: 'network', message: 'Resetting Winsock and the TCP/IP stack...' },
+        () => zy.net.reset(),
+        (r) => {
+          if (!r.ok) throw new Error(r.reason ?? 'Could not reset the network')
+          const failed = (r.steps ?? []).filter((s) => !s.ok)
+          return failed.length ? `Done, but ${failed.map((s) => s.step).join(', ')} did not go through` : 'Done. Restart your PC for every change to take effect'
+        }
+      )
+      window.dispatchEvent(new Event('zyro:changed'))
+    } catch (e: any) { toast('err', String(e.message ?? e)) }
+    setResetting(false)
+  }
+
   return (
     <>
       <div className="mb-1 space-y-1">
@@ -78,6 +99,10 @@ function LatencyTab() {
         </Setting>
         <Setting icon="refresh" title="Flush the DNS cache" description="Clears cached name lookups">
           <Button variant="ghost" onClick={flush}>Flush</Button>
+        </Setting>
+        <Setting icon="warning-shield" title="Reset the network completely" description="Resets Winsock and the TCP/IP stack to their defaults, then flushes, releases, renews and re-registers DNS. For when a game or app has left the connection broken" disabled={!admin.data}>
+          {!admin.data && <Badge title="Restart Zyro as administrator to use this">Needs admin</Badge>}
+          <Button variant="danger" busy={resetting} disabled={!admin.data} onClick={() => setConfirmReset(true)}>Reset</Button>
         </Setting>
       </div>
       <ScanBar active={loading} />
@@ -94,6 +119,19 @@ function LatencyTab() {
           </div>
         </section>
       ))}
+      <Modal
+        open={confirmReset}
+        title="Reset the network completely?"
+        onClose={() => setConfirmReset(false)}
+        actions={<><Button variant="ghost" onClick={() => setConfirmReset(false)}>Cancel</Button><Button variant="danger" busy={resetting} onClick={resetNetwork}>Reset</Button></>}
+      >
+        <p>Your connection drops for a moment while this runs, and VPN or proxy software may need reinstalling afterwards since it resets Winsock</p>
+        <ul className="mt-3 list-disc space-y-1 pl-5 text-mute">
+          <li>Use this when a specific game or app has broken the network and nothing else fixed it</li>
+          <li>Restart your PC afterwards for every change to fully take effect</li>
+          <li>Any custom DNS server you set on this adapter, including from the DNS Changer page, goes back to automatic. The hosts file is not touched</li>
+        </ul>
+      </Modal>
     </>
   )
 }

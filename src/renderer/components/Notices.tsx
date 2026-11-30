@@ -42,6 +42,57 @@ export function StartupAlert() {
   )
 }
 
+function left(until: number): string {
+  const m = Math.max(0, Math.ceil((until - Date.now()) / 60000))
+  return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`
+}
+
+export function DefenderAlert() {
+  const toast = useToast()
+  const [fullOff, setFullOff] = useState(false)
+  const [until, setUntil] = useState(0)
+  const [busy, setBusy] = useState(false)
+
+  async function check() {
+    try {
+      const s = await zy.defender.status()
+      setFullOff(!!s.fullOff)
+      setUntil(s.untilFull ?? 0)
+    } catch { /* read again on the next tick */ }
+  }
+
+  useEffect(() => {
+    check()
+    const off = window.zyro.on('defender:changed', check)
+    const t = setInterval(check, 20000)
+    return () => { off(); clearInterval(t) }
+  }, [])
+
+  if (!fullOff) return null
+
+  async function turnOn() {
+    setBusy(true)
+    try {
+      const r = await zy.defender.enableFull()
+      if (!r.ok) toast('err', r.reason ?? 'Could not turn it on')
+      else { toast('ok', 'Windows Defender is on again'); window.dispatchEvent(new Event('zyro:changed')) }
+    } catch (e: any) { toast('err', String(e.message ?? e)) }
+    setBusy(false)
+    check()
+  }
+
+  return (
+    <div className="fade-up mb-1 ml-10 mr-8 mt-2 flex shrink-0 items-center gap-3 rounded-lg bg-bad/10 py-2 pl-4 pr-2 text-[14px]">
+      <Icon name="warning-shield" size={20} />
+      <div className="min-w-0 flex-1 truncate">
+        <span className="font-semibold">Windows Defender is fully off</span> <span className="text-mute">{until ? `No antivirus is protecting this PC. Back on in ${left(until)}` : 'No antivirus is protecting this PC until you turn it on'}</span>
+      </div>
+      <Button variant="ghost" onClick={() => go('defender')}>Review</Button>
+      <Button busy={busy} onClick={turnOn}>Turn on now</Button>
+    </div>
+  )
+}
+
 const INTRO_KEY = 'zyro-intro-done'
 
 export function Intro() {

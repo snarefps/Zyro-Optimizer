@@ -12,6 +12,11 @@
 - Network tools: connection time to DNS and game servers, DNS cache flush, hosts file editor with backups and undo
 - Quick panel on the tray icon, size map in the Uninstaller, PC report, backup and restore of settings, error log, keyboard shortcuts (Ctrl+1 to 9, Ctrl+,), first-run introduction
 - Jobs can be cancelled from the Action Center. A cancel stops before the next step starts, so nothing is left half done
+- Windows Defender page: turn real-time protection off for 15 minutes, 1 hour, 4 hours or until you turn it on, with an automatic return and a one-click turn on. Needs administrator rights and Tamper Protection off, and changes nothing else
+- A second switch on the same page turns off the whole Defender service, so it stops using RAM in the background, with the same timer and a banner that stays on screen while it is off. Needs a restart to free the memory, and Windows turns it back on by itself when no other antivirus is installed
+- Disable and restart now button for that switch, with a 20-second countdown and a Cancel button before the restart happens
+- Defender exclusions: add or remove a folder or file Windows skips while scanning, for a game or project folder that gets scanned a lot
+- Reset the network completely on the Network Tools page: resets Winsock and the TCP/IP stack, flushes, releases, renews and re-registers DNS, for when a game or app has left the connection broken
 - The start-up card on the Startup page now shows real starts from the Windows System log when Windows' own timing is not readable, and can ask for permission to read it
 - The bundled IDM helper was removed
 

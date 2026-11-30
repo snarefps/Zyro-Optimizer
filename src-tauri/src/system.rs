@@ -111,6 +111,22 @@ pub fn open_system_restore() -> Res<Value> {
     Ok(Value::Null)
 }
 
+pub fn schedule_restart(seconds: u64) -> Res<Value> {
+    let out = std::process::Command::new("shutdown.exe")
+        .args(["/r", "/t", &seconds.to_string(), "/c", "Zyro Optimizer is restarting your PC"])
+        .output()
+        .map_err(|e| e.to_string())?;
+    if !out.status.success() {
+        return Ok(json!({ "ok": false, "reason": String::from_utf8_lossy(&out.stderr).trim().to_string() }));
+    }
+    Ok(json!({ "ok": true }))
+}
+
+pub fn cancel_restart() -> Res<Value> {
+    let _ = std::process::Command::new("shutdown.exe").arg("/a").output();
+    Ok(json!({ "ok": true }))
+}
+
 fn open_url(url: &str) -> Res<Value> {
     std::process::Command::new("rundll32.exe").args(["url.dll,FileProtocolHandler", url]).spawn().map_err(|e| e.to_string())?;
     Ok(Value::Null)

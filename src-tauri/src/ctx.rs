@@ -56,6 +56,10 @@ pub struct Settings {
     pub new_startup_week: u32,
     pub weekly_report: bool,
     pub last_report: u64,
+    pub defender_off: bool,
+    pub defender_until: u64,
+    pub defender_full_off: bool,
+    pub defender_full_until: u64,
 }
 
 impl Default for Settings {
@@ -77,6 +81,10 @@ impl Default for Settings {
             new_startup_week: 0,
             weekly_report: false,
             last_report: 0,
+            defender_off: false,
+            defender_until: 0,
+            defender_full_off: false,
+            defender_full_until: 0,
         }
     }
 }

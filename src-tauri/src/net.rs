@@ -104,6 +104,23 @@ pub fn revert_hosts(entry: &UndoEntry) -> Res<()> {
     write_hosts(&String::from_utf8_lossy(&text))
 }
 
+pub fn reset() -> Res<Value> {
+    if !is_admin() {
+        return Ok(json!({ "ok": false, "code": "admin", "reason": "Restart Zyro as administrator first" }));
+    }
+    let steps: &[(&str, &str, &[&str])] = &[
+        ("Reset Winsock", "netsh", &["winsock", "reset"]),
+        ("Reset the TCP/IP stack", "netsh", &["int", "ip", "reset"]),
+        ("Flush the DNS cache", "ipconfig", &["/flushdns"]),
+        ("Release the IP address", "ipconfig", &["/release"]),
+        ("Renew the IP address", "ipconfig", &["/renew"]),
+        ("Re-register with DNS", "ipconfig", &["/registerdns"]),
+    ];
+    let rows: Vec<Value> = steps.iter().map(|(label, exe, args)| json!({ "step": label, "ok": run_exe(exe, args).is_ok() })).collect();
+    ctx().log_add("system", "Reset the network adapters and the TCP/IP stack to their defaults", "none", None);
+    Ok(json!({ "ok": true, "steps": rows, "restartNeeded": true }))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -133,5 +150,12 @@ mod tests {
     fn unknown_ids_are_ignored() {
         let r = ping(vec!["nope".into()]).unwrap();
         assert_eq!(r.as_array().unwrap().len(), 0);
+    }
+
+    #[test]
+    fn reset_needs_admin() {
+        if !is_admin() {
+            assert_eq!(reset().unwrap()["code"], "admin");
+        }
     }
 }

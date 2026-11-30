@@ -1,7 +1,7 @@
 use crate::ctx::{ctx, emit, PriorityRule, Settings};
 use crate::scheduler::notify;
 use crate::util::{format_bytes, now_ms};
-use crate::{gamebooster, monitor, processes, report, startup};
+use crate::{defender, gamebooster, monitor, processes, report, startup};
 use serde_json::json;
 use std::collections::{HashMap, HashSet};
 use std::time::{Duration, Instant};
@@ -122,6 +122,9 @@ pub fn start() {
                 }
                 if tick % 8 == 0 && s.auto_trim {
                     check_trim(&mut w, &s);
+                }
+                if tick == 2 || tick % 8 == 0 {
+                    defender::check();
                 }
                 if tick % 15 == 0 {
                     check_startup(&s);

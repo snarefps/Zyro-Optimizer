@@ -3,6 +3,7 @@ mod backup;
 mod cleaner;
 mod ctx;
 mod debloat;
+mod defender;
 mod disk;
 mod dns;
 mod duplicates;
@@ -93,6 +94,7 @@ fn dispatch(module: &str, method: &str, a: &[Value]) -> Res<Value> {
         ("net", "ping") => net::ping(a_strs(a, 0)),
         ("net", "hostsRead") => net::hosts_read(),
         ("net", "hostsWrite") => net::hosts_write(a_str(a, 0)),
+        ("net", "reset") => net::reset(),
 
         ("tidy", "scan") => tidy::scan(),
         ("tidy", "apply") => tidy::apply(a_strs(a, 0)),
@@ -101,6 +103,16 @@ fn dispatch(module: &str, method: &str, a: &[Value]) -> Res<Value> {
         ("shred", "run") => shred::run(a_strs(a, 0)),
 
         ("privacy", "recent") => privacy::recent(),
+
+        ("defender", "status") => defender::status(),
+        ("defender", "disable") => defender::disable(a_u64(a, 0, 0)),
+        ("defender", "enable") => defender::enable(),
+        ("defender", "disableFull") => defender::disable_full(a_u64(a, 0, 0)),
+        ("defender", "enableFull") => defender::enable_full(),
+        ("defender", "openSecurity") => defender::open_security(),
+        ("defender", "exclusions") => defender::exclusions(),
+        ("defender", "addExclusion") => defender::add_exclusion(a_str(a, 0)),
+        ("defender", "removeExclusion") => defender::remove_exclusion(a_str(a, 0)),
 
         ("jobs", "cancel") => jobs::cancel(),
         ("jobs", "reset") => jobs::reset(),
@@ -154,6 +166,8 @@ fn dispatch(module: &str, method: &str, a: &[Value]) -> Res<Value> {
         ("system", "version") => Ok(json!(env!("CARGO_PKG_VERSION"))),
         ("system", "createRestorePoint") => system::create_restore_point(),
         ("system", "relaunchAsAdmin") => system::relaunch_as_admin(),
+        ("system", "scheduleRestart") => system::schedule_restart(a_u64(a, 0, 20)),
+        ("system", "cancelRestart") => system::cancel_restart(),
         ("system", "getSettings") => system::get_settings(),
         ("system", "setSetting") => system::set_setting(a_str(a, 0), a_bool(a, 1)),
         ("system", "listRestorePoints") => system::list_restore_points(),

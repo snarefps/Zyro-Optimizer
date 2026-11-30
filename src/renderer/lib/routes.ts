@@ -19,6 +19,7 @@ export const ROUTES: RouteMeta[] = [
   { id: 'health', label: 'Health', icon: 'ssd', group: 'Speed up', keywords: 'health drive disk ssd smart temperature battery wear capacity' },
   { id: 'tweaks', label: 'Tweaks', icon: 'control-panel', group: 'Tune', keywords: 'tweaks privacy telemetry performance registry network windows 11' },
   { id: 'privacy', label: 'Privacy', icon: 'privacy', group: 'Tune', keywords: 'privacy camera microphone location telemetry advertising permissions' },
+  { id: 'defender', label: 'Windows Defender', icon: 'shield', group: 'Tune', keywords: 'defender antivirus security real-time protection disable enable turn off tamper' },
   { id: 'debloat', label: 'Debloater', icon: 'cut', group: 'Tune', keywords: 'debloat bloatware remove apps preinstalled' },
   { id: 'updates', label: 'Updates & Drivers', icon: 'available-updates', group: 'Tune', keywords: 'update upgrade winget drivers' },
   { id: 'apps', label: 'Install Apps', icon: 'software-installer', group: 'Tune', keywords: 'install apps software download browser chrome firefox download manager vlc player winrar 7zip telegram discord winget' },

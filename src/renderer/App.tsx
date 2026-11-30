@@ -2,7 +2,7 @@ import { ComponentType, useEffect, useLayoutEffect, useRef, useState } from 'rea
 import { formatBytes, zy } from './api'
 import { ActionCenterButton, ActionCenterPanel, TaskDock } from './components/ActionCenter'
 import { CommandPalette } from './components/CommandPalette'
-import { Intro, StartupAlert } from './components/Notices'
+import { DefenderAlert, Intro, StartupAlert } from './components/Notices'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { GLYPH_FONT, Icon } from './components/Icon'
 import { WindowControls } from './components/TitleBar'
@@ -15,6 +15,7 @@ import { Apps } from './pages/Apps'
 import { Cleaner } from './pages/Cleaner'
 import { Dashboard } from './pages/Dashboard'
 import { Debloat } from './pages/Debloat'
+import { Defender } from './pages/Defender'
 import { Disk } from './pages/Disk'
 import { Dns } from './pages/Dns'
 import { GameBooster } from './pages/GameBooster'
@@ -35,7 +36,7 @@ import { Updates } from './pages/Updates'
 const PAGES: Record<string, ComponentType> = {
   dashboard: Dashboard, cleaner: Cleaner, disk: Disk, uninstaller: Uninstaller, startup: Startup, gamebooster: GameBooster, processes: Processes,
   tweaks: Tweaks, debloat: Debloat, updates: Updates, apps: Apps, dns: Dns, scheduler: Scheduler, history: History, settings: Settings,
-  tidy: Tidy, shredder: Shredder, health: Health, privacy: Privacy, network: Network
+  tidy: Tidy, shredder: Shredder, health: Health, privacy: Privacy, network: Network, defender: Defender
 }
 
 const currentRoute = () => window.location.hash.replace(/^#\//, '') || 'dashboard'
@@ -191,6 +192,7 @@ function Shell() {
             </div>
           )}
           <StartupAlert />
+          <DefenderAlert />
           <div key={active.id} className="page-enter flex min-h-0 flex-1 flex-col overflow-auto pb-6 pl-10 pr-8 pt-3">
             <div className="flex min-h-0 w-full max-w-[1100px] flex-1 flex-col">
               <ErrorBoundary resetKey={active.id}><Page /></ErrorBoundary>
